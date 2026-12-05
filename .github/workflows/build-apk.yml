@@ -2,7 +2,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -15,8 +19,26 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
-        run: chmod +x gradlew && ./gradlew assembleDebug
+        run: chmod +x gradlew && ./gradlew assembleRelease
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk Ascend.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Ascend-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: Ascend.apk
+      - name: Save APK to the 'apk' branch
+        run: |
+          mkdir out && cp Ascend.apk out/
+          cd out
+          git init -q -b apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add Ascend.apk
+          git commit -qm "Ascend APK from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest Ascend.apk --title "Ascend (latest build)" --notes "Open this page on your phone and tap Ascend.apk to install."
